@@ -471,29 +471,44 @@ class FirebaseWebSocketServer {
         const userData = this.authenticatedClients.get(ws);
         
         try {
-            // Проверяем, что документ принадлежит пользователю
-            const docRef = this.firestore.collection(collection).doc(document);
-            const doc = await docRef.get();
-            
-            if (!doc.exists || doc.data().userId !== userData.uid) {
-                return this.sendError(ws, 'permission_denied', 'Нет доступа к документу', requestId);
+            if (this.firebaseAvailable) {
+                // Проверяем, что документ принадлежит пользователю
+                const docRef = this.firestore.collection(collection).doc(document);
+                const doc = await docRef.get();
+                
+                if (!doc.exists || doc.data().userId !== userData.uid) {
+                    return this.sendError(ws, 'permission_denied', 'Нет доступа к документу', requestId);
+                }
+                
+                await docRef.delete();
+                
+                this.sendToClient(ws, {
+                    type: 'firestore_result',
+                    action: 'delete',
+                    requestId,
+                    data: { success: true }
+                });
+                
+                console.log(`🗑️ Firestore DELETE: ${collection}/${document}`);
+                
+                // Уведомляем других клиентов об удалении
+                this.broadcastToUser(userData.uid, {
+                    type: 'firestore_delete',
+                    collection,
+                    document
+                }, ws);
+            } else {
+                // Fallback к прямому Firebase Client SDK на клиенте
+                console.log(`🔄 Перенаправляем удаление данных на Firebase Client SDK`);
+                
+                this.sendToClient(ws, {
+                    type: 'firestore_redirect',
+                    action: 'use_client_firestore',
+                    message: 'Используйте прямое подключение к Firebase для удаления данных',
+                    requestId
+                });
+                return;
             }
-            
-            await docRef.delete();
-            
-            this.sendToClient(ws, {
-                type: 'firestore_result',
-                action: 'delete',
-                requestId,
-                data: { success: true }
-            });
-            
-            // Уведомляем других клиентов об удалении
-            this.broadcastToUser(userData.uid, {
-                type: 'firestore_delete',
-                collection,
-                document
-            }, ws);
             
         } catch (error) {
             console.error('Firestore delete error:', error);

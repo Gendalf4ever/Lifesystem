@@ -141,13 +141,28 @@ if (typeof firebase === 'undefined') {
                                 
                                 delete: async function() {
                                     try {
-                                        if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus()) {
-                                            console.log(`🗑️ WebSocket: удаляем ${name}/${docId}`);
-                                            return await window.FirebaseWS.firestoreDelete(name, docId);
-                                        } else {
-                                            console.log(`🗑️ Fallback: прямое удаление из Firestore для ${name}/${docId}`);
+                                        const canUseWebSocket = window.authModule && window.authModule.currentUser && 
+                                                              window.FirebaseWS && window.FirebaseWS.getConnectionStatus();
+                                        
+                                        if (canUseWebSocket) {
+                                            try {
+                                                console.log(`🗑️ WebSocket: удаляем ${name}/${docId}`);
+                                                return await window.FirebaseWS.firestoreDelete(name, docId);
+                                            } catch (wsError) {
+                                                if (wsError.message === 'USE_CLIENT_FIRESTORE') {
+                                                    console.log(`📱 WebSocket → Firebase Client: удаление ${name}/${docId}`);
+                                                } else {
+                                                    console.log(`📱 WebSocket ошибка: используем прямое подключение для удаления ${name}/${docId}`, wsError.message);
+                                                }
+                                            }
+                                        }
+                                        
+                                        console.log(`📱 Fallback: прямое удаление из Firestore для ${name}/${docId}`);
+                                        if (window.db) {
                                             return await window.db.collection(name).doc(docId).delete();
                                         }
+                                        
+                                        throw new Error('Firebase недоступен');
                                     } catch (error) {
                                         console.error(`❌ Ошибка удаления ${name}/${docId}:`, error);
                                         throw error;

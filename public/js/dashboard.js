@@ -39,7 +39,7 @@ function initializeDashboard() {
 const WidgetManager = {
     add: function(type) {
         const widgetId = `widget-${Date.now()}`;
-        const widgetConfig = this.getWidgetConfig(type, widgetId);
+        const widgetConfig = WidgetManager.getWidgetConfig(type, widgetId);
         
         const widgetHtml = `
         <div class="grid-stack-item" gs-w="4" gs-h="3" gs-id="${widgetId}">
@@ -59,6 +59,10 @@ const WidgetManager = {
         // Инициализация виджета
         if (type === 'weather') {
             WeatherWidget.init(widgetId);
+        } else if (type === 'tasks') {
+            TaskWidget.loadTasks(widgetId);
+        } else if (type === 'savings') {
+            SavingsWidget.loadSavings(widgetId);
         }
     },
     
@@ -119,6 +123,31 @@ const WidgetManager = {
                     <div class="activity-widget">
                         <div class="steps">Шаги: <span>0</span></div>
                         <div class="heart-rate">Пульс: <span>—</span></div>
+                    </div>`
+            },
+            savings: {
+                title: 'Накопления',
+                content: `
+                    <div class="savings-widget">
+                        <div class="savings-summary">
+                            <div class="total-saved">
+                                <span class="amount">0 ₽</span>
+                                <span class="label">Накоплено</span>
+                            </div>
+                            <div class="monthly-goal">
+                                <span class="amount">10,000 ₽</span>
+                                <span class="label">Цель на месяц</span>
+                            </div>
+                        </div>
+                        <div class="savings-progress">
+                            <div class="progress-bar">
+                                <div class="progress-fill" style="width: 0%"></div>
+                            </div>
+                            <span class="progress-text">0% от цели</span>
+                        </div>
+                        <div class="savings-actions">
+                            <button onclick="SavingsWidget.addSaving('${widgetId}')">+ Добавить</button>
+                        </div>
                     </div>`
             }
         };
@@ -238,6 +267,133 @@ const WeatherWidget = {
         widget.querySelector('.weather-city-name').textContent = 'Ошибка';
         widget.querySelector('.weather-temp').textContent = '--';
         alert('Не удалось получить данные о погоде. Проверьте название города.');
+    }
+};
+
+// Виджет задач
+const TaskWidget = {
+    addTask: function(widgetId) {
+        const widget = document.querySelector(`[gs-id="${widgetId}"]`);
+        if (!widget) return;
+        
+        const input = widget.querySelector('input[type="text"]');
+        const taskText = input.value.trim();
+        
+        if (!taskText) {
+            alert('Введите текст задачи');
+            return;
+        }
+        
+        const taskList = widget.querySelector('.task-list');
+        const taskItem = document.createElement('li');
+        taskItem.innerHTML = `
+            <span class="task-text">${taskText}</span>
+            <button onclick="TaskWidget.removeTask(this)" class="remove-task">×</button>
+        `;
+        
+        taskList.appendChild(taskItem);
+        input.value = '';
+        
+        // Сохраняем задачи в localStorage
+        this.saveTasks(widgetId);
+    },
+    
+    removeTask: function(button) {
+        const taskItem = button.parentElement;
+        const widget = taskItem.closest('.grid-stack-item');
+        taskItem.remove();
+        
+        // Сохраняем задачи в localStorage
+        if (widget) {
+            const widgetId = widget.getAttribute('gs-id');
+            this.saveTasks(widgetId);
+        }
+    },
+    
+    saveTasks: function(widgetId) {
+        const widget = document.querySelector(`[gs-id="${widgetId}"]`);
+        if (!widget) return;
+        
+        const tasks = [];
+        widget.querySelectorAll('.task-text').forEach(taskElement => {
+            tasks.push(taskElement.textContent);
+        });
+        
+        localStorage.setItem(`tasks-${widgetId}`, JSON.stringify(tasks));
+    },
+    
+    loadTasks: function(widgetId) {
+        const saved = localStorage.getItem(`tasks-${widgetId}`);
+        if (!saved) return;
+        
+        const tasks = JSON.parse(saved);
+        const widget = document.querySelector(`[gs-id="${widgetId}"]`);
+        if (!widget) return;
+        
+        const taskList = widget.querySelector('.task-list');
+        tasks.forEach(taskText => {
+            const taskItem = document.createElement('li');
+            taskItem.innerHTML = `
+                <span class="task-text">${taskText}</span>
+                <button onclick="TaskWidget.removeTask(this)" class="remove-task">×</button>
+            `;
+            taskList.appendChild(taskItem);
+        });
+    }
+};
+
+// Виджет накоплений
+const SavingsWidget = {
+    addSaving: function(widgetId) {
+        const amount = prompt('Введите сумму накопления:');
+        if (!amount || isNaN(amount)) {
+            alert('Введите корректную сумму');
+            return;
+        }
+        
+        const widget = document.querySelector(`[gs-id="${widgetId}"]`);
+        if (!widget) return;
+        
+        // Получаем текущие накопления
+        const currentAmount = this.getCurrentSavings(widgetId);
+        const newAmount = currentAmount + parseFloat(amount);
+        
+        // Обновляем отображение
+        this.updateDisplay(widget, newAmount);
+        
+        // Сохраняем в localStorage
+        this.saveSavings(widgetId, newAmount);
+    },
+    
+    getCurrentSavings: function(widgetId) {
+        const saved = localStorage.getItem(`savings-${widgetId}`);
+        return saved ? parseFloat(saved) : 0;
+    },
+    
+    saveSavings: function(widgetId, amount) {
+        localStorage.setItem(`savings-${widgetId}`, amount.toString());
+    },
+    
+    loadSavings: function(widgetId) {
+        const widget = document.querySelector(`[gs-id="${widgetId}"]`);
+        if (!widget) return;
+        
+        const amount = this.getCurrentSavings(widgetId);
+        this.updateDisplay(widget, amount);
+    },
+    
+    updateDisplay: function(widget, amount) {
+        const totalElement = widget.querySelector('.total-saved .amount');
+        const goalAmount = 10000; // Цель по умолчанию
+        const progress = Math.min((amount / goalAmount) * 100, 100);
+        
+        totalElement.textContent = `${amount.toLocaleString('ru-RU')} ₽`;
+        
+        const progressFill = widget.querySelector('.progress-fill');
+        const progressText = widget.querySelector('.progress-text');
+        
+        progressFill.style.width = `${progress}%`;
+        progressText.textContent = `${Math.round(progress)}% от цели`;
     }
 };
 

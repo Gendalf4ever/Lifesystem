@@ -1,170 +1,534 @@
-/* Стили для приоритетов - адаптированы к новому дизайну */
-.priority {
-    margin-bottom: 20px;
-    border-radius: 16px;
+/* Стили для иерархической системы задач */
+
+/* Контейнер задач */
+#tasksContainer {
+    margin-top: 20px;
+}
+
+/* Элемент задачи */
+.task-item {
+    margin-bottom: 12px;
+    border-radius: 12px;
     background: rgba(255, 255, 255, 0.95);
     backdrop-filter: blur(20px);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.3);
     overflow: hidden;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     position: relative;
 }
 
-.priority:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+.task-item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
 
-.priority::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 3px;
-    background: linear-gradient(45deg, #667eea, #764ba2);
-    border-radius: 16px 16px 0 0;
-}
-
-.priority-header {
+/* Заголовок задачи */
+.task-header {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    padding: 20px;
-    background: rgba(102, 126, 234, 0.1);
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+    padding: 16px;
+    gap: 12px;
     position: relative;
 }
 
-.priority-header h3 {
-    margin: 0;
-    color: #2c3e50;
-    font-weight: 600;
+.task-header.completed {
+    opacity: 0.7;
 }
 
-.priority-weight {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-}
-
-.priority-weight span {
-    font-weight: bold;
-    min-width: 30px;
-    text-align: center;
-}
-
-.tasks-list {
-    padding: 10px;
-}
-
-.task {
-    display: flex;
-    align-items: center;
-    padding: 10px;
-    border-bottom: 1px solid #eee;
-}
-
-.task.completed span {
+.task-header.completed .task-title {
     text-decoration: line-through;
     color: #95a5a6;
 }
 
-.add-task-form {
+/* Кнопка разворачивания */
+.task-expand {
+    width: 24px;
+    height: 24px;
     display: flex;
-    padding: 15px;
-    background: rgba(255, 255, 255, 0.5);
-    gap: 10px;
     align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
 }
 
-.add-task-form input {
+.toggle-expand-btn {
+    background: none;
+    border: none;
+    font-size: 14px;
+    cursor: pointer;
+    color: #7f8c8d;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    transition: all 0.2s ease;
+}
+
+.toggle-expand-btn:hover {
+    background: rgba(127, 140, 141, 0.1);
+    color: #2c3e50;
+}
+
+.no-expand {
+    color: #bdc3c7;
+    font-size: 12px;
+}
+
+/* Содержимое задачи */
+.task-content {
     flex: 1;
-    background: rgba(255, 255, 255, 0.9);
+    min-width: 0;
+}
+
+.task-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: #2c3e50;
+    margin-bottom: 4px;
+    line-height: 1.4;
+}
+
+.task-description {
+    font-size: 14px;
+    color: #7f8c8d;
+    line-height: 1.4;
+    margin-bottom: 8px;
+}
+
+.task-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* Значки приоритета */
+.priority-badge {
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.priority-number {
+    font-weight: 700;
+    font-size: 13px;
+}
+
+.priority-text {
+    text-transform: uppercase;
+}
+
+.priority-badge.priority-low {
+    background: rgba(46, 204, 113, 0.1);
+    color: #27ae60;
+    border: 1px solid rgba(46, 204, 113, 0.2);
+}
+
+.priority-badge.priority-medium {
+    background: rgba(241, 196, 15, 0.1);
+    color: #f39c12;
+    border: 1px solid rgba(241, 196, 15, 0.2);
+}
+
+.priority-badge.priority-high {
+    background: rgba(231, 76, 60, 0.1);
+    color: #e74c3c;
+    border: 1px solid rgba(231, 76, 60, 0.2);
+}
+
+.priority-badge.priority-critical {
+    background: rgba(142, 68, 173, 0.1);
+    color: #8e44ad;
+    border: 1px solid rgba(142, 68, 173, 0.2);
+}
+
+.completed-badge {
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 500;
+    background: rgba(46, 204, 113, 0.1);
+    color: #27ae60;
+    border: 1px solid rgba(46, 204, 113, 0.2);
+}
+
+/* Полоска приоритета слева */
+.task-header.priority-low::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: #27ae60;
+    border-radius: 0 4px 4px 0;
+}
+
+.task-header.priority-medium::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: #f39c12;
+    border-radius: 0 4px 4px 0;
+}
+
+.task-header.priority-high::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: #e74c3c;
+    border-radius: 0 4px 4px 0;
+}
+
+.task-header.priority-critical::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: #8e44ad;
+    border-radius: 0 4px 4px 0;
+}
+
+/* Действия с задачами */
+.task-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.task-btn {
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    background: rgba(255, 255, 255, 0.8);
+    color: #7f8c8d;
+}
+
+.task-btn:hover {
+    transform: scale(1.1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.add-subtask-btn {
+    background: rgba(52, 152, 219, 0.1);
+    color: #3498db;
+}
+
+.add-subtask-btn:hover {
+    background: rgba(52, 152, 219, 0.2);
+    color: #2980b9;
+}
+
+.edit-task-btn {
+    background: rgba(241, 196, 15, 0.1);
+    color: #f39c12;
+}
+
+.edit-task-btn:hover {
+    background: rgba(241, 196, 15, 0.2);
+    color: #e67e22;
+}
+
+.toggle-complete-btn {
+    background: rgba(46, 204, 113, 0.1);
+    color: #27ae60;
+}
+
+.toggle-complete-btn:hover {
+    background: rgba(46, 204, 113, 0.2);
+    color: #229954;
+}
+
+.delete-task-btn {
+    background: rgba(231, 76, 60, 0.1);
+    color: #e74c3c;
+}
+
+.delete-task-btn:hover {
+    background: rgba(231, 76, 60, 0.2);
+    color: #c0392b;
+}
+
+/* Контейнер подзадач */
+.subtasks-container {
+    border-top: 1px solid rgba(255, 255, 255, 0.3);
+    background: rgba(0, 0, 0, 0.02);
+    padding: 8px 0;
+}
+
+/* Диалог создания/редактирования задачи */
+.task-dialog-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    padding: 20px;
+}
+
+.task-dialog {
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(20px);
+    border-radius: 16px;
+    padding: 24px;
+    width: 100%;
+    max-width: 500px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.task-dialog h3 {
+    margin: 0 0 20px 0;
+    color: #2c3e50;
+    font-size: 20px;
+    font-weight: 600;
+}
+
+.form-group {
+    margin-bottom: 16px;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 6px;
+    color: #2c3e50;
+    font-weight: 500;
+    font-size: 14px;
+}
+
+.form-group input,
+.form-group textarea,
+.form-group select {
+    width: 100%;
+    padding: 12px 16px;
     border: 1px solid rgba(255, 255, 255, 0.3);
     border-radius: 12px;
-    padding: 12px 16px;
-    font-size: 14px;
-    transition: all 0.3s ease;
+    background: rgba(255, 255, 255, 0.9);
     backdrop-filter: blur(10px);
+    font-size: 14px;
+    color: #2c3e50;
+    transition: all 0.3s ease;
+    box-sizing: border-box;
 }
 
-.add-task-form input:focus {
+.form-group input:focus,
+.form-group textarea:focus,
+.form-group select:focus {
     outline: none;
     border-color: #667eea;
     box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
     background: rgba(255, 255, 255, 1);
 }
 
-.add-task-form button {
-    background: linear-gradient(45deg, #667eea, #764ba2);
-    color: white;
-    border: none;
-    border-radius: 12px;
-    padding: 12px 20px;
-    cursor: pointer;
-    font-weight: 500;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+.form-group textarea {
+    resize: vertical;
+    min-height: 80px;
+    font-family: inherit;
 }
 
-.add-task-form button:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
-}
-
-.navigation {
+.form-actions {
     display: flex;
-    justify-content: space-between;
-    margin-top: 30px;
+    gap: 12px;
+    justify-content: flex-end;
+    margin-top: 24px;
 }
 
-.nav-button {
-    padding: 10px 15px;
-    background: #3498db;
-    color: white;
-    text-decoration: none;
+.form-actions .unified-btn {
+    padding: 12px 24px;
+}
+
+.form-actions .unified-btn.secondary {
+    background: rgba(149, 165, 166, 0.1);
+    color: #7f8c8d;
+    border: 1px solid rgba(149, 165, 166, 0.3);
+}
+
+.form-actions .unified-btn.secondary:hover {
+    background: rgba(149, 165, 166, 0.2);
+    color: #2c3e50;
+}
+
+/* Стили для ввода приоритета */
+.priority-input-container {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.priority-input-container input {
+    width: 80px !important;
+    text-align: center;
+    font-weight: 600;
+}
+
+.priority-indicator {
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    min-width: 80px;
+    text-align: center;
+}
+
+.priority-indicator .priority-text.priority-low {
+    background: rgba(46, 204, 113, 0.1);
+    color: #27ae60;
+    border: 1px solid rgba(46, 204, 113, 0.2);
+}
+
+.priority-indicator .priority-text.priority-medium {
+    background: rgba(241, 196, 15, 0.1);
+    color: #f39c12;
+    border: 1px solid rgba(241, 196, 15, 0.2);
+}
+
+.priority-indicator .priority-text.priority-high {
+    background: rgba(231, 76, 60, 0.1);
+    color: #e74c3c;
+    border: 1px solid rgba(231, 76, 60, 0.2);
+}
+
+.priority-indicator .priority-text.priority-critical {
+    background: rgba(142, 68, 173, 0.1);
+    color: #8e44ad;
+    border: 1px solid rgba(142, 68, 173, 0.2);
+}
+
+.priority-scale {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-top: 8px;
+    padding: 12px;
+    background: rgba(0, 0, 0, 0.02);
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.scale-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.5);
+}
+
+.scale-range {
+    font-size: 11px;
+    color: #7f8c8d;
+    font-weight: 500;
+}
+
+.scale-label {
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 2px 6px;
     border-radius: 4px;
 }
 
+.scale-label.priority-low {
+    background: rgba(46, 204, 113, 0.1);
+    color: #27ae60;
+}
+
+.scale-label.priority-medium {
+    background: rgba(241, 196, 15, 0.1);
+    color: #f39c12;
+}
+
+.scale-label.priority-high {
+    background: rgba(231, 76, 60, 0.1);
+    color: #e74c3c;
+}
+
+.scale-label.priority-critical {
+    background: rgba(142, 68, 173, 0.1);
+    color: #8e44ad;
+}
+
 /* Адаптивность */
-@media (max-width: 600px) {
-    .priority-header {
+@media (max-width: 768px) {
+    .task-header {
+        padding: 12px;
+        gap: 8px;
+    }
+    
+    .task-title {
+        font-size: 15px;
+    }
+    
+    .task-description {
+        font-size: 13px;
+    }
+    
+    .task-btn {
+        width: 28px;
+        height: 28px;
+        font-size: 12px;
+    }
+    
+    .task-dialog {
+        margin: 20px;
+        padding: 20px;
+    }
+    
+    .form-actions {
         flex-direction: column;
-        align-items: flex-start;
+    }
+    
+    .form-actions .unified-btn {
+        width: 100%;
     }
 }
 
-
-/* удаление приоритета */
-.priority-actions {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+@media (max-width: 480px) {
+    .task-item {
+        margin-left: 0 !important;
+    }
+    
+    .subtasks-container .task-item {
+        margin-left: 20px !important;
+    }
+    
+    .task-meta {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+    }
 }
-.delete-priority {
-    background: none;
-    border: none;
-    color: #ff4444;
-    font-size: 1.5em;
-    cursor: pointer;
-    margin-left: 15px;
-    padding: 0 8px;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    transition: all 0.2s;
-}
-
-.delete-priority:hover {
-    color: white;
-    background: #ff4444;
-    transform: scale(1.1);
-}
-
