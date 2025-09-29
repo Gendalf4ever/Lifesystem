@@ -25,33 +25,14 @@ if (typeof firebase === 'undefined' || typeof firebase.auth === 'undefined') {
         }
     };
 } else {
-    // Создаем глобальный объект для управления аутентификацией
+    // Простой модуль аутентификации
     window.authModule = {
         currentUser: null,
         
-        init: function() {
-            if (typeof auth === 'undefined') {
-                console.error('Firebase Auth не инициализирован');
-                return;
-            }
-            
-            auth.onAuthStateChanged(user => {
-                this.currentUser = user;
-                
-                if (user) {
-                    console.log("Пользователь вошел:", user.email);
-                    this.executeCallback('onLoginCallback');
-                } else {
-                    console.log("Пользователь вышел");
-                    this.executeCallback('onLogoutCallback');
-                }
-            });
-        },
-        
-        executeCallback: function(callbackName) {
+        executeCallback: function(callbackName, userData = null) {
             if (typeof this[callbackName] === 'function') {
                 try {
-                    this[callbackName]();
+                    this[callbackName](userData);
                 } catch (error) {
                     console.error(`Ошибка в callback ${callbackName}:`, error);
                 }
@@ -59,13 +40,46 @@ if (typeof firebase === 'undefined' || typeof firebase.auth === 'undefined') {
         },
         
         login: async function(email, password) {
-            if (!auth) return this.authNotAvailableResponse();
+            // Проверяем доступность Firebase Auth
+            if (!window.auth) {
+                return { success: false, error: 'Firebase Auth недоступен' };
+            }
             
             try {
-                const userCredential = await auth.signInWithEmailAndPassword(email, password);
-                return { success: true, user: userCredential.user };
+                console.log('🔐 Попытка входа для:', email);
+                
+                // Стандартная аутентификация через Firebase
+                const userCredential = await window.auth.signInWithEmailAndPassword(email, password);
+                const user = userCredential.user;
+                
+                console.log('✅ Успешный вход через Firebase:', user.email);
+                
+                // Пытаемся синхронизировать с WebSocket (если доступен)
+                try {
+                    if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus()) {
+                        const idToken = await user.getIdToken();
+                        await window.FirebaseWS.signInWithIdToken(idToken);
+                        console.log('🔥 Синхронизация с WebSocket успешна');
+                    } else {
+                        console.log('⚠️ WebSocket недоступен, работаем без него');
+                    }
+                } catch (wsError) {
+                    console.warn('⚠️ Ошибка синхронизации с WebSocket:', wsError);
+                    // Продолжаем работу без WebSocket
+                }
+                
+                // Обновляем локальное состояние
+                this.currentUser = user;
+                
+                // Сохраняем сессию
+                if (window.SessionManager) {
+                    window.SessionManager.saveSession(user);
+                }
+                
+                return { success: true, user: user };
+                
             } catch (error) {
-                console.error("Ошибка входа:", error);
+                console.error("❌ Ошибка входа:", error);
                 return { 
                     success: false, 
                     error: this.getFriendlyError(error.code) 
@@ -74,13 +88,14 @@ if (typeof firebase === 'undefined' || typeof firebase.auth === 'undefined') {
         },
         
         register: async function(email, password) {
-            if (!auth) return this.authNotAvailableResponse();
+            if (!window.auth) return this.authNotAvailableResponse();
             
             try {
-                const userCredential = await auth.createUserWithEmailAndPassword(email, password);
+                const userCredential = await window.auth.createUserWithEmailAndPassword(email, password);
+                console.log('✅ Успешная регистрация:', userCredential.user.email);
                 return { success: true, user: userCredential.user };
             } catch (error) {
-                console.error("Ошибка регистрации:", error);
+                console.error("❌ Ошибка регистрации:", error);
                 return { 
                     success: false, 
                     error: this.getFriendlyError(error.code) 
@@ -89,25 +104,48 @@ if (typeof firebase === 'undefined' || typeof firebase.auth === 'undefined') {
         },
         
         logout: async function() {
-            if (!auth) return this.authNotAvailableResponse();
+            if (!window.auth) return this.authNotAvailableResponse();
             
             try {
-                await auth.signOut();
+                // Выход через WebSocket (если доступен)
+                try {
+                    if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus()) {
+                        await window.FirebaseWS.signOut();
+                        console.log('🔥 Выход через WebSocket успешен');
+                    }
+                } catch (wsError) {
+                    console.warn('⚠️ Ошибка выхода через WebSocket:', wsError);
+                }
+                
+                // Стандартный выход через Firebase
+                await window.auth.signOut();
+                
+                // Очищаем локальное состояние
+                this.currentUser = null;
+                
+                // Очищаем сессию
+                if (window.SessionManager) {
+                    window.SessionManager.clearSession();
+                }
+                
+                console.log('✅ Успешный выход');
                 return { success: true };
+                
             } catch (error) {
-                console.error("Ошибка выхода:", error);
+                console.error("❌ Ошибка выхода:", error);
                 return { success: false, error: error.message };
             }
         },
         
         resetPassword: async function(email) {
-            if (!auth) return this.authNotAvailableResponse();
+            if (!window.auth) return this.authNotAvailableResponse();
             
             try {
-                await auth.sendPasswordResetEmail(email);
+                await window.auth.sendPasswordResetEmail(email);
+                console.log('✅ Письмо для сброса пароля отправлено');
                 return { success: true };
             } catch (error) {
-                console.error("Ошибка сброса пароля:", error);
+                console.error("❌ Ошибка сброса пароля:", error);
                 return { 
                     success: false, 
                     error: this.getFriendlyError(error.code) 
@@ -138,12 +176,5 @@ if (typeof firebase === 'undefined' || typeof firebase.auth === 'undefined') {
         onLogoutCallback: null
     };
 
-    // Инициализируем модуль после определения
-    document.addEventListener('DOMContentLoaded', () => {
-        if (typeof auth !== 'undefined') {
-            window.authModule.init();
-        } else {
-            console.error('Auth не доступен для инициализации');
-        }
-    });
+    console.log('✅ AuthModule готов к работе');
 }

@@ -21,7 +21,7 @@
             <button onclick="window.location.href='register.html'">Регистрация</button>
             <a href="#" id="resetPasswordLink">Забыли пароль?</a>
         </div>
-        <div id="authMessage" class="auth-message"></div>
+        <div id="authMessage" class="auth-message" style="display: none;"></div>
     </div>
 
     <!-- Модальное окно восстановления пароля -->
@@ -38,11 +38,21 @@
     </div>
 
     <!-- Подключаем скрипты -->
+    <script src="js/config.js"></script>
+    <script src="js/session.js"></script>
     <script src="js/firebase-config.js"></script>
     <script src="js/auth.js"></script>
     
     <script>
         document.addEventListener('DOMContentLoaded', function() {
+            // Проверяем существующую сессию
+            if (window.SessionManager && window.SessionManager.hasActiveSession()) {
+                console.log('Обнаружена активная сессия, перенаправляем...');
+                const returnUrl = new URLSearchParams(window.location.search).get('returnUrl') || 'index.html';
+                window.location.href = returnUrl;
+                return;
+            }
+            
             const emailInput = document.getElementById('email');
             const passwordInput = document.getElementById('password');
             const loginBtn = document.getElementById('loginBtn');
@@ -71,6 +81,23 @@
             // Обработчик отправки запроса на восстановление
             submitResetBtn.addEventListener('click', handlePasswordReset);
             
+            // Функция ожидания Firebase
+            async function waitForAuth() {
+                return new Promise((resolve) => {
+                    const checkAuth = () => {
+                        if (window.auth && window.authModule) {
+                            resolve(true);
+                        } else {
+                            setTimeout(checkAuth, 100);
+                        }
+                    };
+                    checkAuth();
+                    
+                    // Timeout после 5 секунд
+                    setTimeout(() => resolve(false), 5000);
+                });
+            }
+            
             // Функция входа
             async function handleLogin() {
                 const email = emailInput.value;
@@ -81,10 +108,24 @@
                     return;
                 }
                 
+                showMessage('Подключение...', 'info');
+                
+                // Ожидаем инициализации Firebase
+                const authReady = await waitForAuth();
+                if (!authReady) {
+                    showMessage('Ошибка подключения к сервису аутентификации', 'error');
+                    return;
+                }
+                
                 try {
                     const result = await window.authModule.login(email, password);
                     if (result.success) {
-                        window.location.href = 'index.html';
+                        showMessage('Успешный вход! Перенаправляем...', 'success');
+                        // Проверяем, откуда пришел пользователь
+                        const returnUrl = new URLSearchParams(window.location.search).get('returnUrl') || 'index.html';
+                        setTimeout(() => {
+                            window.location.href = returnUrl;
+                        }, 1000);
                     } else {
                         showMessage(result.error || 'Ошибка входа', 'error');
                     }
@@ -120,7 +161,11 @@
             function showMessage(text, type) {
                 messageDiv.textContent = text;
                 messageDiv.className = `auth-message ${type}`;
-                setTimeout(() => messageDiv.textContent = '', 5000);
+                messageDiv.style.display = 'block';
+                setTimeout(() => {
+                    messageDiv.textContent = '';
+                    messageDiv.style.display = 'none';
+                }, 5000);
             }
         });
     </script>

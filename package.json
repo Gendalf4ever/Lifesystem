@@ -1,5 +1,30 @@
 {
+  "name": "lifesystem-websocket",
+  "version": "1.0.0",
+  "description": "LifeSystem с WebSocket поддержкой для динамической загрузки страниц",
+  "main": "websocket-server.js",
+  "scripts": {
+    "start": "node websocket-server.js",
+    "dev": "nodemon websocket-server.js",
+    "install-deps": "npm install"
+  },
+  "keywords": [
+    "websocket",
+    "lifesystem",
+    "spa",
+    "real-time"
+  ],
+  "author": "LifeSystem",
+  "license": "MIT",
   "dependencies": {
-    "firebase": "^11.6.0"
+    "firebase-admin": "^11.11.1",
+    "node-fetch": "^2.7.0",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.10"
+  },
+  "engines": {
+    "node": ">=14.0.0"
   }
 }

@@ -2,7 +2,18 @@
 let grid = null;
 
 document.addEventListener('DOMContentLoaded', () => {
-    initializeDashboard();
+    // Ждем инициализации CONFIG
+    const waitForConfig = () => {
+        if (typeof window.CONFIG !== 'undefined') {
+            console.log('✅ CONFIG готов для dashboard');
+            initializeDashboard();
+        } else {
+            console.log('⏳ Ожидаем CONFIG...');
+            setTimeout(waitForConfig, 50);
+        }
+    };
+    
+    waitForConfig();
 });
 
 function initializeDashboard() {
@@ -142,9 +153,14 @@ const WeatherWidget = {
         try {
             widget.querySelector('.weather-temp').textContent = '...';
             
+            // Проверяем доступность CONFIG
+            if (!window.CONFIG || !window.CONFIG.WEATHER_API_KEY) {
+                throw new Error('API ключ погоды недоступен');
+            }
+            
             // Используем API ключ из конфига
             const currentResponse = await fetch(
-                `https://api.openweathermap.org/data/2.5/weather?q=${city}&units=metric&lang=ru&appid=${CONFIG.WEATHER_API_KEY}`
+                `https://api.openweathermap.org/data/2.5/weather?q=${city}&units=metric&lang=ru&appid=${window.CONFIG.WEATHER_API_KEY}`
             );
             
             if (!currentResponse.ok) throw new Error('Город не найден');
@@ -153,7 +169,7 @@ const WeatherWidget = {
             this.displayCurrentWeather(widget, currentData);
             
             const forecastResponse = await fetch(
-                `https://api.openweathermap.org/data/2.5/forecast?q=${city}&units=metric&lang=ru&appid=${CONFIG.WEATHER_API_KEY}`
+                `https://api.openweathermap.org/data/2.5/forecast?q=${city}&units=metric&lang=ru&appid=${window.CONFIG.WEATHER_API_KEY}`
             );
             
             const forecastData = await forecastResponse.json();

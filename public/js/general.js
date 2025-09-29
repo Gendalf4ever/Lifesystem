@@ -1,5 +1,7 @@
-// API ключ для OpenWeatherMap 
-const API_KEY = '9ae6e2017fe89ec81982e0011eaf31a6';
+// Используем API ключ из конфигурации
+const API_KEY = (window.CONFIG && window.CONFIG.WEATHER_API_KEY) || 
+                (typeof CONFIG !== 'undefined' && CONFIG.WEATHER_API_KEY) || 
+                '9ae6e2017fe89ec81982e0011eaf31a6';
 let currentCity = 'Санкт-Петербург';
 
 // Инициализация при загрузке страницы

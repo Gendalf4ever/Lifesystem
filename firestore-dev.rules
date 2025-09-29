@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ВРЕМЕННЫЕ ПРАВИЛА ДЛЯ РАЗРАБОТКИ
+    // ⚠️ НЕ ИСПОЛЬЗУЙТЕ В ПРОДАКШЕНЕ! ⚠️
+    match /{document=**} {
+      allow read, write: if true;
+    }
+  }
+}
+
+// Чтобы применить эти правила:
+// 1. Скопируйте содержимое этого файла
+// 2. Вставьте в Firebase Console -> Firestore -> Rules
+// 3. Опубликуйте правила
+// 4. После завершения разработки замените на безопасные правила из firestore.rules

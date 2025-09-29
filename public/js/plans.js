@@ -18,12 +18,46 @@ let plansApp = {
 
     },
     
-    loadData() {
+    async loadData() {
+        try {
+            // Пытаемся загрузить из Firebase через WebSocket
+            if (window.firestoreWS && window.FirebaseStatusWidget) {
+                const snapshot = await window.firestoreWS.collection('priorities').get();
+                if (snapshot.docs && snapshot.docs.length > 0) {
+                    this.priorities = snapshot.docs.map(doc => ({
+                        id: doc.id,
+                        ...doc.data()
+                    }));
+                    console.log('📊 Приоритеты загружены из Firebase:', this.priorities.length);
+                    return;
+                }
+            }
+        } catch (error) {
+            console.warn('Ошибка загрузки из Firebase, используем localStorage:', error);
+        }
+        
+        // Fallback к localStorage
         const saved = localStorage.getItem('plansData');
-        if (saved) Object.assign(this, JSON.parse(saved));
+        if (saved) {
+            Object.assign(this, JSON.parse(saved));
+            console.log('📱 Приоритеты загружены из localStorage');
+        }
     },
     
-    saveData() {
+    async saveData() {
+        try {
+            // Сохраняем в Firebase через WebSocket
+            if (window.firestoreWS && window.FirebaseStatusWidget) {
+                for (const priority of this.priorities) {
+                    await window.firestoreWS.collection('priorities').doc(priority.id.toString()).set(priority);
+                }
+                console.log('💾 Приоритеты сохранены в Firebase');
+            }
+        } catch (error) {
+            console.warn('Ошибка сохранения в Firebase, используем localStorage:', error);
+        }
+        
+        // Всегда сохраняем в localStorage как резерв
         localStorage.setItem('plansData', JSON.stringify({
             priorities: this.priorities,
             tasks: this.tasks
@@ -174,13 +208,30 @@ let plansApp = {
 };
 
 // Инициализация при загрузке
-// Защищенная инициализация
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     try {
-        plansApp.init();
-        console.log('PlansApp инициализирован');
+        console.log('🚀 Инициализация PlansApp...');
+        
+        // Ждем инициализации Firebase
+        const waitForFirebase = () => {
+            return new Promise((resolve) => {
+                const check = () => {
+                    if (window.firestoreWS) {
+                        resolve();
+                    } else {
+                        setTimeout(check, 100);
+                    }
+                };
+                check();
+            });
+        };
+        
+        await waitForFirebase();
+        
+        await plansApp.init();
+        console.log('✅ PlansApp инициализирован с Firebase поддержкой');
     } catch (error) {
-        console.error('Ошибка инициализации PlansApp:', error);
+        console.error('❌ Ошибка инициализации PlansApp:', error);
     }
 });
 

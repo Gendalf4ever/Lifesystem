@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Тест WebSocket Firebase</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border-radius: 20px;
+            padding: 30px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        button {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+        .log {
+            background: rgba(0,0,0,0.5);
+            padding: 15px;
+            border-radius: 10px;
+            font-family: monospace;
+            max-height: 400px;
+            overflow-y: auto;
+            margin-top: 20px;
+        }
+        input {
+            padding: 8px;
+            margin: 5px;
+            border: none;
+            border-radius: 5px;
+            background: rgba(255,255,255,0.9);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔥 Тест Firebase WebSocket</h1>
+        
+        <div>
+            <h3>1. Тест подключения</h3>
+            <button onclick="testConnection()">Проверить подключение</button>
+            <span id="connectionStatus">❓ Неизвестно</span>
+        </div>
+        
+        <div>
+            <h3>2. Тест аутентификации</h3>
+            <input type="email" id="email" placeholder="Email" value="test@example.com">
+            <input type="password" id="password" placeholder="Password" value="test123">
+            <br>
+            <button onclick="testLogin()">Войти через Firebase</button>
+            <button onclick="testLogout()">Выйти</button>
+        </div>
+        
+        <div>
+            <h3>3. Тест Firestore</h3>
+            <input type="text" id="collection" placeholder="Коллекция" value="tasks">
+            <input type="text" id="document" placeholder="Документ ID (опционально)">
+            <br>
+            <button onclick="testFirestoreGet()">Получить данные</button>
+            <button onclick="testFirestoreSet()">Сохранить тестовые данные</button>
+        </div>
+        
+        <div>
+            <h3>4. Логи</h3>
+            <button onclick="clearLog()">Очистить логи</button>
+            <div id="log" class="log"></div>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+    
+    <!-- Наши скрипты -->
+    <script src="js/config.js"></script>
+    <script src="js/firebase-websocket-client.js"></script>
+    
+    <script>
+        // Переопределяем console.log для показа в интерфейсе
+        const originalLog = console.log;
+        const originalError = console.error;
+        const originalWarn = console.warn;
+        
+        function addToLog(message, type = 'log') {
+            const logElement = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const color = type === 'error' ? '#ff6b6b' : type === 'warn' ? '#feca57' : '#48dbfb';
+            
+            logElement.innerHTML += `<div style="color: ${color}">[${timestamp}] ${message}</div>`;
+            logElement.scrollTop = logElement.scrollHeight;
+            
+            // Также выводим в настоящую консоль
+            if (type === 'error') originalError(message);
+            else if (type === 'warn') originalWarn(message);
+            else originalLog(message);
+        }
+        
+        console.log = (...args) => addToLog(args.join(' '), 'log');
+        console.error = (...args) => addToLog(args.join(' '), 'error');
+        console.warn = (...args) => addToLog(args.join(' '), 'warn');
+        
+        // Инициализация Firebase
+        let firebaseApp, auth, db;
+        
+        document.addEventListener('DOMContentLoaded', async () => {
+            addToLog('🚀 Инициализация тестовой страницы');
+            
+            try {
+                if (window.CONFIG && window.CONFIG.FIREBASE) {
+                    firebaseApp = firebase.initializeApp(window.CONFIG.FIREBASE);
+                    auth = firebase.auth();
+                    db = firebase.firestore();
+                    addToLog('✅ Firebase инициализирован');
+                } else {
+                    addToLog('❌ CONFIG не найден');
+                }
+            } catch (error) {
+                addToLog('❌ Ошибка инициализации Firebase: ' + error.message);
+            }
+            
+            // Ждем подключения WebSocket
+            setTimeout(() => {
+                testConnection();
+            }, 1000);
+        });
+        
+        function testConnection() {
+            const status = document.getElementById('connectionStatus');
+            
+            if (window.FirebaseWS) {
+                const connected = window.FirebaseWS.getConnectionStatus();
+                if (connected) {
+                    status.textContent = '✅ Подключен';
+                    status.style.color = '#2ed573';
+                    addToLog('✅ WebSocket подключен успешно');
+                } else {
+                    status.textContent = '🔴 Отключен';
+                    status.style.color = '#ff6b6b';
+                    addToLog('🔴 WebSocket не подключен');
+                }
+            } else {
+                status.textContent = '❌ Не найден';
+                status.style.color = '#ff6b6b';
+                addToLog('❌ FirebaseWS клиент не найден');
+            }
+        }
+        
+        async function testLogin() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            
+            if (!email || !password) {
+                addToLog('❌ Введите email и пароль');
+                return;
+            }
+            
+            try {
+                addToLog(`🔐 Попытка входа: ${email}`);
+                
+                // Сначала аутентификация через Firebase
+                const userCredential = await auth.signInWithEmailAndPassword(email, password);
+                const user = userCredential.user;
+                addToLog(`✅ Firebase вход успешен: ${user.email}`);
+                
+                // Затем синхронизация с WebSocket
+                if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus()) {
+                    const idToken = await user.getIdToken();
+                    addToLog('🔑 Получен ID токен, отправляем на WebSocket...');
+                    
+                    const result = await window.FirebaseWS.signInWithIdToken(idToken);
+                    addToLog('🔥 WebSocket аутентификация успешна: ' + JSON.stringify(result));
+                } else {
+                    addToLog('⚠️ WebSocket недоступен для синхронизации');
+                }
+                
+            } catch (error) {
+                addToLog('❌ Ошибка входа: ' + error.message);
+            }
+        }
+        
+        async function testLogout() {
+            try {
+                if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus()) {
+                    await window.FirebaseWS.signOut();
+                    addToLog('🔥 WebSocket выход успешен');
+                }
+                
+                await auth.signOut();
+                addToLog('✅ Firebase выход успешен');
+                
+            } catch (error) {
+                addToLog('❌ Ошибка выхода: ' + error.message);
+            }
+        }
+        
+        async function testFirestoreGet() {
+            const collection = document.getElementById('collection').value;
+            const document = document.getElementById('document').value;
+            
+            if (!collection) {
+                addToLog('❌ Введите название коллекции');
+                return;
+            }
+            
+            try {
+                if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus()) {
+                    addToLog(`📄 Запрос данных из ${collection}${document ? '/' + document : ''}`);
+                    
+                    const result = await window.FirebaseWS.firestoreGet(collection, document || null);
+                    addToLog('📥 Получены данные: ' + JSON.stringify(result, null, 2));
+                } else {
+                    addToLog('❌ WebSocket не подключен');
+                }
+            } catch (error) {
+                addToLog('❌ Ошибка получения данных: ' + error.message);
+            }
+        }
+        
+        async function testFirestoreSet() {
+            const collection = document.getElementById('collection').value;
+            
+            if (!collection) {
+                addToLog('❌ Введите название коллекции');
+                return;
+            }
+            
+            const testData = {
+                title: 'Тестовая задача',
+                completed: false,
+                createdAt: new Date().toISOString(),
+                description: 'Это тестовые данные из WebSocket'
+            };
+            
+            try {
+                if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus()) {
+                    addToLog(`💾 Сохраняем тестовые данные в ${collection}`);
+                    
+                    const result = await window.FirebaseWS.firestoreSet(collection, testData);
+                    addToLog('✅ Данные сохранены: ' + JSON.stringify(result));
+                } else {
+                    addToLog('❌ WebSocket не подключен');
+                }
+            } catch (error) {
+                addToLog('❌ Ошибка сохранения данных: ' + error.message);
+            }
+        }
+        
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+    </script>
+</body>
+</html>
