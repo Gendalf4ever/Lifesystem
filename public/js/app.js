@@ -29,6 +29,7 @@ async function initApp() {
 
         await loadTasks();
         initCalendar();
+        setupLogout();
         startActivitySimulation();
         updateActivity();
         
@@ -307,7 +308,14 @@ async function deleteTask(taskId) {
     
     try {
         if (window.firestoreWS) {
-            await window.firestoreWS.collection("tasks").doc(taskId).delete();
+            try {
+                await window.firestoreWS.collection("tasks").doc(taskId).delete();
+            } catch (error) {
+                // Fallback к localStorage при ошибке
+                const tasks = JSON.parse(localStorage.getItem('tasks')) || [];
+                const updatedTasks = tasks.filter(task => task.id !== taskId);
+                localStorage.setItem('tasks', JSON.stringify(updatedTasks));
+            }
         } else {
             const tasks = JSON.parse(localStorage.getItem('tasks')) || [];
             const updatedTasks = tasks.filter(task => task.id !== taskId);
@@ -757,6 +765,59 @@ if (typeof window !== 'undefined') {
     window.addTask = addTask;
     window.toggleTask = toggleTask;
     window.deleteTask = deleteTask;
+}
+
+// Функция настройки выхода
+function setupLogout() {
+    const logoutBtn = document.getElementById('logout-btn');
+    const loginBtn = document.getElementById('login-btn');
+    
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', async () => {
+            try {
+                console.log('🚪 Попытка выхода...');
+                
+                if (window.authModule) {
+                    const result = await window.authModule.logout();
+                    
+                    if (result.success) {
+                        console.log('✅ Выход выполнен успешно');
+                        
+                        // Принудительно очищаем все состояние
+                        localStorage.clear();
+                        sessionStorage.clear();
+                        
+                        // Небольшая задержка для завершения операций
+                        setTimeout(() => {
+                            window.location.href = 'login.html';
+                        }, 500);
+                    } else {
+                        console.error('❌ Ошибка выхода:', result.error);
+                        // Все равно перенаправляем
+                        window.location.href = 'login.html';
+                    }
+                } else {
+                    console.warn('⚠️ AuthModule недоступен, принудительный выход');
+                    // Очищаем состояние и перенаправляем
+                    localStorage.clear();
+                    sessionStorage.clear();
+                    window.location.href = 'login.html';
+                }
+            } catch (error) {
+                console.error('❌ Критическая ошибка выхода:', error);
+                // Принудительно перенаправляем даже при ошибке
+                localStorage.clear();
+                sessionStorage.clear();
+                window.location.href = 'login.html';
+            }
+        });
+    }
+    
+    if (loginBtn) {
+        loginBtn.addEventListener('click', () => {
+            window.location.href = 'login.html';
+        });
+    }
 }
 
 // Инициализация будет вызвана из index.html после полной загрузки Firebase

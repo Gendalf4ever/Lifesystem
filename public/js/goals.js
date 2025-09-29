@@ -299,11 +299,25 @@ async function addMoney(goalId) {
         const goalDoc = await window.firestoreWS.collection('goals').doc(goalId).get();
         
         if (!goalDoc.exists) {
-            throw new Error('Цель не найдена');
+            // Если цель не найдена, создаем базовую структуру
+            console.log('⚠️ Цель не найдена, создаем новую структуру');
+            const newGoalData = {
+                id: goalId,
+                name: 'Новая цель',
+                target: 1000,
+                saved: amount,
+                userId: window.authModule?.currentUser?.uid || 'unknown',
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+            };
+            
+            await window.firestoreWS.collection('goals').doc(goalId).set(newGoalData);
+            console.log('✅ Создана новая цель с начальной суммой:', amount);
+            return;
         }
         
         const goalData = goalDoc.data();
-        const newSaved = goalData.saved + amount;
+        const newSaved = (goalData.saved || 0) + amount;
         
         // Обновляем цель
         await window.firestoreWS.collection('goals').doc(goalId).set({

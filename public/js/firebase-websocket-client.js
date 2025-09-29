@@ -28,7 +28,6 @@ class FirebaseWebSocketClient {
             this.socket = new WebSocket(wsUrl);
             
             this.socket.onopen = () => {
-                console.log('✅ Firebase WebSocket подключен');
                 this.isConnected = true;
                 this.reconnectAttempts = 0;
                 this.showConnectionStatus(true);
@@ -39,14 +38,12 @@ class FirebaseWebSocketClient {
             };
             
             this.socket.onclose = () => {
-                console.log('🔴 Firebase WebSocket отключен');
                 this.isConnected = false;
                 this.showConnectionStatus(false);
                 this.scheduleReconnect();
             };
             
             this.socket.onerror = (error) => {
-                console.error('❌ Ошибка Firebase WebSocket:', error);
                 this.isConnected = false;
             };
             
@@ -84,15 +81,20 @@ class FirebaseWebSocketClient {
     }
     
     handleMessage(data) {
-        console.log('📨 Получено от Firebase WebSocket:', data.type);
-        
         switch (data.type) {
             case 'connection_established':
-                console.log('🔥 Firebase WebSocket прокси готов');
                 break;
                 
             case 'auth_success':
                 this.handleAuthSuccess(data);
+                break;
+                
+            case 'auth_redirect':
+                this.handleAuthRedirect(data);
+                break;
+                
+            case 'auth_custom_token':
+                this.handleCustomToken(data);
                 break;
                 
             case 'auth_verified':
@@ -115,12 +117,17 @@ class FirebaseWebSocketClient {
                 this.handleFirestoreDelete(data);
                 break;
                 
+            case 'firestore_redirect':
+                this.handleFirestoreRedirect(data);
+                break;
+                
             case 'error':
                 this.handleError(data);
                 break;
                 
             default:
-                console.log('Неизвестный тип сообщения:', data);
+                // Неизвестный тип сообщения
+                break;
         }
     }
     
@@ -170,24 +177,78 @@ class FirebaseWebSocketClient {
     }
     
     // Firebase Auth методы через WebSocket
-    async signInWithIdToken(idToken) {
+    async signInWithEmailAndPassword(email, password) {
         try {
-            const result = await this.sendMessage('auth_login', { idToken });
+            const result = await this.sendMessage('auth_login', { email, password });
+            
+            if (result && result.user) {
+                this.currentUser = result.user;
+                return result;
+            } else {
+                throw new Error('Неверный ответ от сервера');
+            }
+        } catch (error) {
+            throw error;
+        }
+    }
+    
+    async createUserWithEmailAndPassword(email, password) {
+        try {
+            const result = await this.sendMessage('auth_register', { email, password });
+            
+            if (result && result.user) {
+                this.currentUser = result.user;
+                return result;
+            } else {
+                throw new Error('Неверный ответ от сервера');
+            }
+        } catch (error) {
+            throw error;
+        }
+    }
+    
+    async signInWithIdToken(idToken, userData) {
+        try {
+            // Отправляем токен вместе с данными пользователя от Firebase Client
+            if (!idToken) {
+                throw new Error('ID токен не предоставлен');
+            }
+            
+            console.log('📤 Отправляем аутентификацию с данными пользователя:', userData?.email);
+            
+            const result = await this.sendMessage('auth_token_login', { 
+                idToken, 
+                userData: userData || null 
+            });
+            
             return result;
         } catch (error) {
-            console.error('Ошибка входа:', error);
             throw error;
         }
     }
     
     async signOut() {
         try {
-            await this.sendMessage('auth_logout');
+            // Сначала пытаемся через WebSocket
+            if (this.isConnected) {
+                try {
+                    await this.sendMessage('auth_logout');
+                } catch (wsError) {
+                    // Игнорируем ошибки WebSocket при выходе
+                }
+            }
+            
+            // Всегда очищаем локальное состояние
             this.currentUser = null;
             
-            // Очищаем локальное состояние
+            // Очищаем сессию
             if (window.SessionManager) {
                 window.SessionManager.clearSession();
+            }
+            
+            // Выходим из Firebase Auth
+            if (window.auth && window.auth.currentUser) {
+                await window.auth.signOut();
             }
             
             return { success: true };
@@ -210,54 +271,115 @@ class FirebaseWebSocketClient {
     // Firestore методы через WebSocket
     async firestoreGet(collection, document = null) {
         try {
-            const result = await this.sendMessage('firestore_get', { collection, document });
+            // Проверяем аутентификацию - если пользователь не залогинен, сразу возвращаем ошибку
+            if (!window.authModule || !window.authModule.currentUser) {
+                throw new Error('Пользователь не аутентифицирован - используем прямое подключение');
+            }
+            
+            const result = await this.sendMessage('firestore_get', { 
+                collection, 
+                document,
+                // Передаем данные аутентификации
+                userId: window.authModule.currentUser.uid
+            });
             return result.data;
         } catch (error) {
-            console.error('Ошибка получения данных:', error);
-            throw error;
+            if (error.message === 'USE_CLIENT_FIRESTORE') {
+                // Это нормальный редирект, не ошибка
+                throw error;
+            } else {
+                console.error('Ошибка получения данных:', error);
+                throw error;
+            }
         }
     }
     
     async firestoreSet(collection, data, document = null) {
         try {
-            const result = await this.sendMessage('firestore_set', { collection, document, data });
+            // Проверяем аутентификацию
+            if (!window.authModule || !window.authModule.currentUser) {
+                throw new Error('Пользователь не аутентифицирован - используем прямое подключение');
+            }
+            
+            const result = await this.sendMessage('firestore_set', { 
+                collection, 
+                document, 
+                data,
+                userId: window.authModule.currentUser.uid
+            });
             return result.data;
         } catch (error) {
-            console.error('Ошибка сохранения данных:', error);
-            throw error;
+            if (error.message === 'USE_CLIENT_FIRESTORE') {
+                // Это нормальный редирект, не ошибка
+                throw error;
+            } else {
+                console.error('Ошибка сохранения данных:', error);
+                throw error;
+            }
         }
     }
     
     async firestoreDelete(collection, document) {
         try {
-            const result = await this.sendMessage('firestore_delete', { collection, document });
+            // Проверяем аутентификацию
+            if (!window.authModule || !window.authModule.currentUser) {
+                throw new Error('Пользователь не аутентифицирован - используем прямое подключение');
+            }
+            
+            const result = await this.sendMessage('firestore_delete', { 
+                collection, 
+                document,
+                userId: window.authModule.currentUser.uid
+            });
             return result.data;
         } catch (error) {
-            console.error('Ошибка удаления данных:', error);
-            throw error;
+            if (error.message === 'USE_CLIENT_FIRESTORE') {
+                // Это нормальный редирект, не ошибка
+                throw error;
+            } else {
+                console.error('Ошибка удаления данных:', error);
+                throw error;
+            }
         }
     }
     
     // Подписка на изменения Firestore
     firestoreListen(collection, callback) {
-        const requestId = this.generateRequestId();
-        
-        this.listeners.set(requestId, callback);
-        
-        this.socket.send(JSON.stringify({
-            type: 'firestore_listen',
-            data: { collection, requestId }
-        }));
-        
-        // Возвращаем функцию отписки
-        return () => {
-            this.listeners.delete(requestId);
-        };
+        return new Promise((resolve, reject) => {
+            const requestId = this.generateRequestId();
+            
+            // Временно сохраняем resolve/reject для обработки редиректа
+            const originalCallback = callback;
+            this.pendingRequests.set(requestId, { resolve, reject });
+            this.listeners.set(requestId, originalCallback);
+            
+            this.socket.send(JSON.stringify({
+                type: 'firestore_listen',
+                data: { collection, requestId }
+            }));
+            
+            // Если получили успешный ответ, возвращаем функцию отписки
+            setTimeout(() => {
+                if (this.pendingRequests.has(requestId)) {
+                    this.pendingRequests.delete(requestId);
+                    resolve(() => {
+                        this.listeners.delete(requestId);
+                    });
+                }
+            }, 100); // Даем время на получение редиректа
+        });
     }
     
     // Обработчики ответов
     handleAuthSuccess(data) {
         this.currentUser = data.user;
+        
+        // Обрабатываем ожидающие запросы
+        if (data.requestId && this.pendingRequests.has(data.requestId)) {
+            const request = this.pendingRequests.get(data.requestId);
+            this.pendingRequests.delete(data.requestId);
+            request.resolve(data);
+        }
         
         if (window.authModule) {
             window.authModule.currentUser = data.user;
@@ -274,6 +396,61 @@ class FirebaseWebSocketClient {
         }
         
         this.resolveRequest(data.requestId, data);
+    }
+    
+    handleAuthRedirect(data) {
+        // Обрабатываем перенаправление на клиентскую аутентификацию
+        if (data.requestId && this.pendingRequests.has(data.requestId)) {
+            const request = this.pendingRequests.get(data.requestId);
+            this.pendingRequests.delete(data.requestId);
+            request.reject(new Error('USE_CLIENT_AUTH'));
+        }
+    }
+    
+    async handleCustomToken(data) {
+        // Обрабатываем custom token от сервера
+        if (data.customToken && window.auth) {
+            try {
+                // Аутентифицируемся с custom token
+                const userCredential = await window.auth.signInWithCustomToken(data.customToken);
+                const user = userCredential.user;
+                
+                // Создаем объект пользователя
+                const userData = {
+                    uid: user.uid,
+                    email: user.email,
+                    displayName: user.displayName,
+                    emailVerified: user.emailVerified
+                };
+                
+                this.currentUser = userData;
+                
+                // Возвращаем успешный результат
+                if (data.requestId && this.pendingRequests.has(data.requestId)) {
+                    const request = this.pendingRequests.get(data.requestId);
+                    this.pendingRequests.delete(data.requestId);
+                    request.resolve({ 
+                        type: 'auth_success', 
+                        user: userData,
+                        action: 'login'
+                    });
+                }
+                
+                // Сохраняем сессию
+                if (window.SessionManager) {
+                    window.SessionManager.saveSession(userData);
+                }
+                
+            } catch (error) {
+                console.error('❌ Ошибка аутентификации с custom token:', error);
+                
+                if (data.requestId && this.pendingRequests.has(data.requestId)) {
+                    const request = this.pendingRequests.get(data.requestId);
+                    this.pendingRequests.delete(data.requestId);
+                    request.reject(error);
+                }
+            }
+        }
     }
     
     handleAuthVerified(data) {
@@ -309,6 +486,18 @@ class FirebaseWebSocketClient {
         
         const event = new CustomEvent('firestoreDelete', { detail: data });
         document.dispatchEvent(event);
+    }
+    
+    handleFirestoreRedirect(data) {
+        // Обработка редиректа на прямое Firebase подключение
+        const { requestId } = data;
+        const pendingRequest = this.pendingRequests.get(requestId);
+        
+        if (pendingRequest) {
+            this.pendingRequests.delete(requestId);
+            // Отклоняем запрос с специальной ошибкой, чтобы клиент переключился на прямое подключение
+            pendingRequest.reject(new Error('USE_CLIENT_FIRESTORE'));
+        }
     }
     
     handleError(data) {

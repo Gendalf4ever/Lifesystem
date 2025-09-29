@@ -3,6 +3,15 @@
     min-height: 100vh;
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
     box-sizing: border-box;
+    width: 100%;
+    overflow-x: hidden;
+    position: relative;
+}
+
+@media (max-width: 768px) {
+    .dashboard-container {
+        padding: 10px;
+    }
 }
 
 .widget-toolbar {

@@ -23,21 +23,40 @@ class FirebaseWebSocketServer {
     
     initFirebase() {
         try {
-            // Попытка инициализации Firebase Admin SDK
-            if (!admin.apps.length) {
-                // Пробуем инициализировать с минимальными настройками
-                admin.initializeApp({
-                    projectId: 'lifesystem-1f319'
-                });
+            // Загружаем конфигурацию из config.js
+            const configPath = path.join(__dirname, 'public', 'js', 'config.js');
+            let firebaseConfig = null;
+            
+            if (fs.existsSync(configPath)) {
+                // Читаем файл конфигурации
+                const configContent = fs.readFileSync(configPath, 'utf8');
+                
+                // Извлекаем конфигурацию Firebase из содержимого файла
+                const firebaseMatch = configContent.match(/FIREBASE:\s*{([^}]+)}/s);
+                if (firebaseMatch) {
+                    // Парсим конфигурацию Firebase
+                    const configText = firebaseMatch[1];
+                    const projectIdMatch = configText.match(/projectId:\s*["']([^"']+)["']/);
+                    
+                    if (projectIdMatch) {
+                        firebaseConfig = {
+                            projectId: projectIdMatch[1]
+                        };
+                        console.log('📋 Загружена конфигурация Firebase из config.js:', firebaseConfig.projectId);
+                    }
+                }
             }
             
-            this.auth = admin.auth();
-            this.firestore = admin.firestore();
-            this.firebaseAvailable = true;
+            // Вместо попытки инициализации Admin SDK, работаем в demo режиме
+            console.log('🎭 Запускаем в Demo режиме - без Firebase Admin SDK');
+            console.log('💡 Все аутентификации будут перенаправляться на клиент');
+            this.firebaseAvailable = false;
             
-            console.log('✅ Firebase Admin SDK инициализирован');
+            // Создаем заглушки для демо режима
+            this.setupMockFirebase();
+            
         } catch (error) {
-            console.error('❌ Ошибка инициализации Firebase Admin:', error);
+            console.error('❌ Ошибка инициализации:', error);
             console.log('🔄 Работаем в demo режиме (имитация Firebase)');
             this.firebaseAvailable = false;
             
@@ -47,19 +66,16 @@ class FirebaseWebSocketServer {
     }
     
     setupMockFirebase() {
-        // Имитация Firebase для демонстрации
-        this.mockUsers = new Map();
+        // Простая имитация структуры данных для демонстрации
         this.mockDatabase = new Map();
         
-        console.log('🎭 Mock Firebase инициализирован');
+        console.log('🎭 Mock Firebase инициализирован (только структура данных)');
         
-        // Создаем тестового пользователя
-        this.mockUsers.set('test@example.com', {
-            uid: 'test-user-123',
-            email: 'test@example.com',
-            emailVerified: true,
-            password: 'test123' // В реальности пароли хешируются
-        });
+        // Создаем пустые коллекции - данные будут добавляться динамически
+        this.mockDatabase.set('tasks', new Map());
+        this.mockDatabase.set('goals', new Map());
+        
+        console.log('📊 Пустые коллекции созданы: tasks, goals');
     }
     
     async findFreePort(startPort) {
@@ -129,12 +145,15 @@ class FirebaseWebSocketServer {
             });
             
             // Обработчик отключения
-            ws.on('close', () => {
-                console.log('🔴 WebSocket подключение закрыто');
+            ws.on('close', (code, reason) => {
+                const userData = this.authenticatedClients.get(ws);
+                const userInfo = userData ? ` (${userData.email})` : '';
+                
+                console.log(`🔴 WebSocket подключение закрыто${userInfo} - код: ${code}`);
+                
                 this.clients.delete(ws);
                 
                 // Удаляем из аутентифицированных клиентов
-                const userData = this.authenticatedClients.get(ws);
                 if (userData) {
                     this.authenticatedClients.delete(ws);
                     this.userSessions.delete(userData.uid);
@@ -158,6 +177,9 @@ class FirebaseWebSocketServer {
             switch (message.type) {
                 case 'auth_login':
                     await this.handleLogin(ws, message);
+                    break;
+                case 'auth_token_login':
+                    await this.handleTokenLogin(ws, message);
                     break;
                 case 'auth_register':
                     await this.handleRegister(ws, message);
@@ -194,75 +216,74 @@ class FirebaseWebSocketServer {
     
     // Firebase Auth методы
     async handleLogin(ws, message) {
-        const { email, password, idToken } = message.data;
+        console.log('🔄 WebSocket: перенаправление аутентификации на Firebase клиент');
+        
+        this.sendToClient(ws, {
+            type: 'auth_redirect',
+            action: 'use_client_auth',
+            message: 'Используйте Firebase Client SDK для аутентификации',
+            requestId: message.requestId
+        });
+    }
+    
+    async handleTokenLogin(ws, message) {
+        const { idToken, userData } = message.data;
+        
+        console.log('🎟️ WebSocket: получен ID токен от аутентифицированного клиента');
         
         try {
-            if (this.firebaseAvailable && idToken) {
-                // Верификация ID токена через Firebase Admin
-                const decodedToken = await this.auth.verifyIdToken(idToken);
-                const userRecord = await this.auth.getUser(decodedToken.uid);
-                
-                const userData = {
-                    uid: userRecord.uid,
-                    email: userRecord.email,
-                    displayName: userRecord.displayName,
-                    emailVerified: userRecord.emailVerified
-                };
+            // Принимаем пользователя, аутентифицированного через Firebase Client SDK
+            if (userData && userData.uid) {
+                console.log(`✅ Принимаем аутентифицированного пользователя: ${userData.email}`);
                 
                 this.authenticatedClients.set(ws, userData);
                 this.userSessions.set(userData.uid, { ws, userData });
                 
                 this.sendToClient(ws, {
                     type: 'auth_success',
-                    action: 'login',
+                    action: 'token_accepted',
                     user: userData,
-                    message: 'Успешный вход в систему',
-                    requestId: message.data.requestId
+                    message: 'Пользователь успешно аутентифицирован через Firebase Client',
+                    requestId: message.requestId
                 });
-                
-                console.log(`✅ Пользователь вошел через Firebase: ${userData.email}`);
-                
-            } else if (!this.firebaseAvailable && idToken) {
-                // Mock режим - простая проверка токена
-                console.log('🎭 Mock аутентификация с токеном');
-                
-                // В реальном приложении здесь была бы проверка JWT
-                const userData = {
-                    uid: 'mock-user-' + Date.now(),
-                    email: email || 'mock@example.com',
-                    displayName: 'Mock User',
-                    emailVerified: true
-                };
-                
-                this.authenticatedClients.set(ws, userData);
-                this.userSessions.set(userData.uid, { ws, userData });
-                
-                this.sendToClient(ws, {
-                    type: 'auth_success',
-                    action: 'login',
-                    user: userData,
-                    message: 'Успешный вход в систему (demo режим)',
-                    requestId: message.data.requestId
-                });
-                
-                console.log(`✅ Mock пользователь вошел: ${userData.email}`);
                 
             } else {
-                this.sendError(ws, 'auth_error', 'ID токен не предоставлен', message.data.requestId);
+                // Нет данных пользователя - перенаправляем на клиент
+                console.log('⚠️ Нет данных пользователя, перенаправляем на Firebase Client');
+                
+                this.sendToClient(ws, {
+                    type: 'auth_redirect',
+                    action: 'use_client_auth',
+                    message: 'Аутентификация должна быть выполнена через Firebase Client SDK',
+                    requestId: message.requestId
+                });
             }
         } catch (error) {
-            console.error('Ошибка входа:', error);
-            this.sendError(ws, 'auth_error', 'Ошибка аутентификации: ' + error.message, message.data.requestId);
+            console.error('❌ Ошибка обработки токена:', error);
+            this.sendToClient(ws, {
+                type: 'auth_redirect',
+                action: 'use_client_auth', 
+                message: 'Ошибка обработки токена. Используйте Firebase Client SDK',
+                requestId: message.requestId
+            });
         }
     }
     
     async handleRegister(ws, message) {
-        // Регистрация также должна происходить на клиенте
-        this.sendError(ws, 'auth_error', 'Регистрация должна происходить на клиенте с Firebase SDK');
+        console.log('🔄 WebSocket: перенаправление регистрации на Firebase клиент');
+        
+        this.sendToClient(ws, {
+            type: 'auth_redirect',
+            action: 'use_client_auth',
+            message: 'Используйте Firebase Client SDK для регистрации',
+            requestId: message.requestId
+        });
     }
     
     async handleLogout(ws, message) {
         const userData = this.authenticatedClients.get(ws);
+        console.log('🚪 WebSocket: запрос на выход от', userData ? userData.email : 'неизвестного пользователя');
+        
         if (userData) {
             this.authenticatedClients.delete(ws);
             this.userSessions.delete(userData.uid);
@@ -270,10 +291,20 @@ class FirebaseWebSocketServer {
             this.sendToClient(ws, {
                 type: 'auth_success',
                 action: 'logout',
-                message: 'Успешный выход из системы'
+                message: 'Успешный выход из системы',
+                requestId: message.requestId
             });
             
-            console.log(`👋 Пользователь вышел: ${userData.email}`);
+            console.log(`✅ Пользователь ${userData.email} успешно вышел`);
+        } else {
+            console.log('⚠️ Попытка выхода неаутентифицированного пользователя');
+            
+            this.sendToClient(ws, {
+                type: 'auth_success',
+                action: 'logout',
+                message: 'Выход выполнен',
+                requestId: message.requestId
+            });
         }
     }
     
@@ -307,12 +338,15 @@ class FirebaseWebSocketServer {
     
     // Firestore методы
     async handleFirestoreGet(ws, message) {
+        const userData = this.authenticatedClients.get(ws);
+        const { collection, document, requestId } = message.data;
+        
+        console.log(`📊 WebSocket: запрос данных ${collection}${document ? '/' + document : ''} от ${userData ? userData.email : 'неаутентифицированного пользователя'}`);
+        
         if (!this.authenticatedClients.has(ws)) {
+            console.log('⚠️ Отклонен запрос - требуется аутентификация');
             return this.sendError(ws, 'auth_required', 'Требуется аутентификация', message.data.requestId);
         }
-        
-        const { collection, document, requestId } = message.data;
-        const userData = this.authenticatedClients.get(ws);
         
         try {
             let result;
@@ -339,34 +373,16 @@ class FirebaseWebSocketServer {
                     }));
                 }
             } else {
-                // Mock Firestore
-                const collectionKey = `${collection}_${userData.uid}`;
+                // Fallback к прямому Firebase Client SDK на клиенте
+                console.log(`🔄 Перенаправляем запрос данных на Firebase Client SDK`);
                 
-                if (document) {
-                    const docKey = `${collectionKey}_${document}`;
-                    const data = this.mockDatabase.get(docKey);
-                    
-                    result = {
-                        exists: !!data,
-                        data: data || null,
-                        id: document
-                    };
-                } else {
-                    // Получаем все документы пользователя в коллекции
-                    const userDocs = [];
-                    for (const [key, value] of this.mockDatabase.entries()) {
-                        if (key.startsWith(collectionKey + '_')) {
-                            const docId = key.replace(collectionKey + '_', '');
-                            userDocs.push({
-                                id: docId,
-                                data: value
-                            });
-                        }
-                    }
-                    result = userDocs;
-                }
-                
-                console.log(`🎭 Mock Firestore GET: ${collection}/${document || 'collection'}`);
+                this.sendToClient(ws, {
+                    type: 'firestore_redirect',
+                    action: 'use_client_firestore',
+                    message: 'Используйте прямое подключение к Firebase для получения данных',
+                    requestId
+                });
+                return;
             }
             
             this.sendToClient(ws, {
@@ -391,25 +407,38 @@ class FirebaseWebSocketServer {
         const userData = this.authenticatedClients.get(ws);
         
         try {
-            // Добавляем userId к данным для безопасности
-            const dataWithUser = {
-                ...data,
-                userId: userData.uid,
-                updatedAt: admin.firestore.FieldValue.serverTimestamp()
-            };
-            
-            let result;
-            
-            if (document) {
-                // Обновление существующего документа
-                const docRef = this.firestore.collection(collection).doc(document);
-                await docRef.set(dataWithUser, { merge: true });
-                result = { id: document };
+            if (this.firebaseAvailable) {
+                // Добавляем userId к данным для безопасности
+                const dataWithUser = {
+                    ...data,
+                    userId: userData.uid,
+                    updatedAt: admin.firestore.FieldValue.serverTimestamp()
+                };
+                
+                let result;
+                
+                if (document) {
+                    // Обновление существующего документа
+                    const docRef = this.firestore.collection(collection).doc(document);
+                    await docRef.set(dataWithUser, { merge: true });
+                    result = { id: document };
+                } else {
+                    // Создание нового документа
+                    dataWithUser.createdAt = admin.firestore.FieldValue.serverTimestamp();
+                    const docRef = await this.firestore.collection(collection).add(dataWithUser);
+                    result = { id: docRef.id };
+                }
             } else {
-                // Создание нового документа
-                dataWithUser.createdAt = admin.firestore.FieldValue.serverTimestamp();
-                const docRef = await this.firestore.collection(collection).add(dataWithUser);
-                result = { id: docRef.id };
+                // Fallback к прямому Firebase Client SDK на клиенте
+                console.log(`🔄 Перенаправляем запись данных на Firebase Client SDK`);
+                
+                this.sendToClient(ws, {
+                    type: 'firestore_redirect',
+                    action: 'use_client_firestore',
+                    message: 'Используйте прямое подключение к Firebase для записи данных',
+                    requestId
+                });
+                return;
             }
             
             this.sendToClient(ws, {
@@ -481,31 +510,46 @@ class FirebaseWebSocketServer {
         const userData = this.authenticatedClients.get(ws);
         
         try {
-            // Создаем слушатель для коллекции пользователя
-            const collectionRef = this.firestore.collection(collection)
-                .where('userId', '==', userData.uid);
-            
-            const unsubscribe = collectionRef.onSnapshot((snapshot) => {
-                const changes = snapshot.docChanges().map(change => ({
-                    type: change.type,
-                    doc: {
-                        id: change.doc.id,
-                        data: change.doc.data()
-                    }
-                }));
+            if (this.firebaseAvailable) {
+                // Создаем слушатель для коллекции пользователя
+                const collectionRef = this.firestore.collection(collection)
+                    .where('userId', '==', userData.uid);
+                
+                const unsubscribe = collectionRef.onSnapshot((snapshot) => {
+                    const changes = snapshot.docChanges().map(change => ({
+                        type: change.type,
+                        doc: {
+                            id: change.doc.id,
+                            data: change.doc.data()
+                        }
+                    }));
+                    
+                    this.sendToClient(ws, {
+                        type: 'firestore_listen',
+                        requestId,
+                        changes
+                    });
+                });
+                
+                // Сохраняем unsubscribe функцию для отмены при отключении
+                if (!ws.firestoreListeners) {
+                    ws.firestoreListeners = new Map();
+                }
+                ws.firestoreListeners.set(requestId, unsubscribe);
+                
+                console.log(`🔊 Слушатель установлен для коллекции ${collection}`);
+            } else {
+                // Fallback к прямому Firebase Client SDK на клиенте
+                console.log(`🔄 Перенаправляем подписку на Firebase Client SDK`);
                 
                 this.sendToClient(ws, {
-                    type: 'firestore_listen',
-                    requestId,
-                    changes
+                    type: 'firestore_redirect',
+                    action: 'use_client_firestore',
+                    message: 'Используйте прямое подключение к Firebase для подписки на изменения',
+                    requestId
                 });
-            });
-            
-            // Сохраняем unsubscribe функцию для отмены при отключении
-            if (!ws.firestoreListeners) {
-                ws.firestoreListeners = new Map();
+                return;
             }
-            ws.firestoreListeners.set(requestId, unsubscribe);
             
         } catch (error) {
             console.error('Firestore listen error:', error);

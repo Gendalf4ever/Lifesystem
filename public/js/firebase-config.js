@@ -12,7 +12,7 @@
     function init() {
         try {
             // Проверяем готовность Firebase SDK
-            if (typeof firebase === 'undefined') {
+if (typeof firebase === 'undefined') {
                 console.error('❌ Firebase SDK не загружен');
                 return;
             }
@@ -29,9 +29,9 @@
             }
             
             // Получаем сервисы
-            window.auth = firebase.auth();
-            window.db = firebase.firestore();
-            
+  window.auth = firebase.auth();
+  window.db = firebase.firestore();
+
             // Настраиваем persistence для JWT токенов
             window.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)
                 .then(() => console.log('✅ Firebase Auth persistence настроен'))
@@ -43,21 +43,34 @@
                     return {
                         get: async function() {
                             try {
-                                if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus()) {
-                                    console.log(`📄 WebSocket: получаем коллекцию ${name}`);
-                                    const data = await window.FirebaseWS.firestoreGet(name);
-                                    return {
-                                        docs: data.map(item => ({
-                                            id: item.id,
-                                            data: () => item.data,
-                                            exists: true
-                                        }))
-                                    };
-                                } else {
-                                    console.log(`📱 Fallback: используем прямое подключение к Firestore для ${name}`);
+                                // Проверяем, можем ли использовать WebSocket (только для аутентифицированных пользователей)
+                                const canUseWebSocket = window.authModule && window.authModule.currentUser && 
+                                                      window.FirebaseWS && window.FirebaseWS.getConnectionStatus();
+                                
+                                if (canUseWebSocket) {
+                                    try {
+                                        const data = await window.FirebaseWS.firestoreGet(name);
+                                        return {
+                                            docs: data.map(item => ({
+                                                id: item.id,
+                                                data: () => item.data,
+                                                exists: true
+                                            }))
+                                        };
+                                    } catch (wsError) {
+                                        // Переключаемся на прямое подключение
+                                    }
+                                }
+                                
+                                // Fallback к прямому подключению
+                                if (window.db) {
                                     const snapshot = await window.db.collection(name).get();
                                     return snapshot;
                                 }
+                                
+                                // Если Firebase недоступен совсем, возвращаем пустые данные
+                                return { docs: [] };
+                                
                             } catch (error) {
                                 console.error(`❌ Ошибка получения коллекции ${name}:`, error);
                                 return { docs: [] };
@@ -68,14 +81,24 @@
                             return {
                                 get: async function() {
                                     try {
-                                        if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus()) {
+                                        if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus() && window.authModule?.currentUser) {
                                             console.log(`📄 WebSocket: получаем документ ${name}/${docId}`);
-                                            const data = await window.FirebaseWS.firestoreGet(name, docId);
-                                            return {
-                                                id: docId,
-                                                exists: data.exists,
-                                                data: () => data.data
-                                            };
+                                            try {
+                                                const data = await window.FirebaseWS.firestoreGet(name, docId);
+                                                return {
+                                                    id: docId,
+                                                    exists: data.exists,
+                                                    data: () => data.data
+                                                };
+                                            } catch (wsError) {
+                                                // Если WebSocket вернул ошибку или редирект, используем прямое подключение
+                                                if (wsError.message === 'USE_CLIENT_FIRESTORE') {
+                                                    console.log(`📱 WebSocket → Firebase Client: получение ${name}/${docId}`);
+                                                } else {
+                                                    console.log(`📱 WebSocket ошибка: используем прямое подключение для ${name}/${docId}`, wsError.message);
+                                                }
+                                                return await window.db.collection(name).doc(docId).get();
+                                            }
                                         } else {
                                             console.log(`📱 Fallback: прямое подключение к Firestore для ${name}/${docId}`);
                                             return await window.db.collection(name).doc(docId).get();
@@ -88,13 +111,28 @@
                                 
                                 set: async function(data) {
                                     try {
-                                        if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus()) {
-                                            console.log(`💾 WebSocket: сохраняем ${name}/${docId}`);
-                                            return await window.FirebaseWS.firestoreSet(name, data, docId);
-                                        } else {
-                                            console.log(`💾 Fallback: прямое сохранение в Firestore для ${name}/${docId}`);
+                                        const canUseWebSocket = window.authModule && window.authModule.currentUser && 
+                                                              window.FirebaseWS && window.FirebaseWS.getConnectionStatus();
+                                        
+                                        if (canUseWebSocket) {
+                                            try {
+                                                console.log(`📝 WebSocket: сохраняем документ ${name}/${docId}`);
+                                                return await window.FirebaseWS.firestoreSet(name, data, docId);
+                                            } catch (wsError) {
+                                                if (wsError.message === 'USE_CLIENT_FIRESTORE') {
+                                                    console.log(`📱 WebSocket → Firebase Client: запись ${name}/${docId}`);
+                                                } else {
+                                                    console.log(`📱 WebSocket ошибка: используем прямое подключение для записи ${name}/${docId}`, wsError.message);
+                                                }
+                                            }
+                                        }
+                                        
+                                        console.log(`📱 Fallback: прямое сохранение в Firestore для ${name}/${docId}`);
+                                        if (window.db) {
                                             return await window.db.collection(name).doc(docId).set(data);
                                         }
+                                        
+                                        throw new Error('Firebase недоступен');
                                     } catch (error) {
                                         console.error(`❌ Ошибка сохранения ${name}/${docId}:`, error);
                                         throw error;
@@ -133,11 +171,21 @@
                             }
                         },
                         
-                        onSnapshot: function(callback) {
+                        onSnapshot: async function(callback) {
                             try {
-                                if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus()) {
+                                if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus() && window.authModule?.currentUser) {
                                     console.log(`👁️ WebSocket: подписка на ${name}`);
-                                    return window.FirebaseWS.firestoreListen(name, callback);
+                                    try {
+                                        return await window.FirebaseWS.firestoreListen(name, callback);
+                                    } catch (wsError) {
+                                        // Если WebSocket вернул ошибку или редирект, используем прямое подключение
+                                        if (wsError.message === 'USE_CLIENT_FIRESTORE') {
+                                            console.log(`👁️ WebSocket → Firebase Client: подписка на ${name}`);
+                                        } else {
+                                            console.log(`👁️ WebSocket ошибка: прямая подписка на Firestore для ${name}`, wsError.message);
+                                        }
+                                        return window.db.collection(name).onSnapshot(callback);
+                                    }
                                 } else {
                                     console.log(`👁️ Fallback: прямая подписка на Firestore для ${name}`);
                                     return window.db.collection(name).onSnapshot(callback);
@@ -161,8 +209,17 @@
                         // Проверяем, что WebSocket подключен
                         if (window.FirebaseWS.getConnectionStatus()) {
                             const idToken = await user.getIdToken();
-                            await window.FirebaseWS.signInWithIdToken(idToken);
-                            console.log('🔥 Синхронизация с WebSocket успешна');
+                            
+                            // Отправляем токен вместе с данными пользователя
+                            const userData = {
+                                uid: user.uid,
+                                email: user.email,
+                                displayName: user.displayName,
+                                emailVerified: user.emailVerified
+                            };
+                            
+                            await window.FirebaseWS.signInWithIdToken(idToken, userData);
+                            console.log('🔥 Синхронизация с WebSocket успешна для:', user.email);
                         } else {
                             console.log('⚠️ WebSocket не подключен, пропускаем синхронизацию');
                         }
@@ -172,13 +229,16 @@
                     }
                 }
                 
-                // Сохраняем/очищаем сессию (только если не управляется authModule)
-                if (!window.authModule || !window.authModule.currentUser) {
-                    if (user && window.SessionManager) {
-                        window.SessionManager.saveSession(user);
-                    } else if (!user && window.SessionManager) {
-                        window.SessionManager.clearSession();
-                    }
+                // Сохраняем/очищаем сессию и JWT токены
+                if (user && window.SessionManager) {
+                    await window.SessionManager.saveSession(user);
+                } else if (!user && window.SessionManager) {
+                    window.SessionManager.clearSession();
+                }
+                
+                // Обновляем authModule состояние
+                if (window.authModule) {
+                    window.authModule.currentUser = user;
                 }
                 
                 // Уведомляем authModule о изменении (только если он не управляет этим сам)
@@ -196,7 +256,7 @@
             window.firebaseReady = true;
             console.log('✅ Firebase + WebSocket прокси готов к работе');
             
-        } catch (error) {
+} catch (error) {
             console.error('❌ Ошибка инициализации Firebase:', error);
             window.firebaseReady = false;
         }

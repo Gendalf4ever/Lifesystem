@@ -46,25 +46,42 @@ if (typeof firebase === 'undefined' || typeof firebase.auth === 'undefined') {
             }
             
             try {
-                console.log('🔐 Попытка входа для:', email);
+                // Сначала пытаемся через WebSocket
+                if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus()) {
+                    try {
+                        const wsResult = await window.FirebaseWS.signInWithEmailAndPassword(email, password);
+                        
+                        if (wsResult && wsResult.user) {
+                            // Обновляем локальное состояние
+                            this.currentUser = wsResult.user;
+                            
+                            // Сохраняем сессию
+                            if (window.SessionManager) {
+                                window.SessionManager.saveSession(wsResult.user);
+                            }
+                            
+                            return { success: true, user: wsResult.user };
+                        }
+                    } catch (wsError) {
+                        // Если получили команду использовать клиентскую аутентификацию или любая другая ошибка
+                        // переключаемся на Firebase Client SDK
+                    }
+                }
                 
-                // Стандартная аутентификация через Firebase
+                // Fallback к стандартной аутентификации через Firebase
+                console.log('🔥 Переключаемся на Firebase Client SDK аутентификацию...');
                 const userCredential = await window.auth.signInWithEmailAndPassword(email, password);
                 const user = userCredential.user;
                 
-                console.log('✅ Успешный вход через Firebase:', user.email);
+                console.log('✅ Firebase аутентификация успешна:', user.email);
                 
                 // Пытаемся синхронизировать с WebSocket (если доступен)
                 try {
                     if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus()) {
                         const idToken = await user.getIdToken();
                         await window.FirebaseWS.signInWithIdToken(idToken);
-                        console.log('🔥 Синхронизация с WebSocket успешна');
-                    } else {
-                        console.log('⚠️ WebSocket недоступен, работаем без него');
                     }
                 } catch (wsError) {
-                    console.warn('⚠️ Ошибка синхронизации с WebSocket:', wsError);
                     // Продолжаем работу без WebSocket
                 }
                 
@@ -76,6 +93,7 @@ if (typeof firebase === 'undefined' || typeof firebase.auth === 'undefined') {
                     window.SessionManager.saveSession(user);
                 }
                 
+                console.log('🎯 Возвращаем успешный результат входа');
                 return { success: true, user: user };
                 
             } catch (error) {
@@ -91,8 +109,21 @@ if (typeof firebase === 'undefined' || typeof firebase.auth === 'undefined') {
             if (!window.auth) return this.authNotAvailableResponse();
             
             try {
+                // Сначала пытаемся через WebSocket
+                if (window.FirebaseWS && window.FirebaseWS.getConnectionStatus()) {
+                    try {
+                        const wsResult = await window.FirebaseWS.createUserWithEmailAndPassword(email, password);
+                        
+                        if (wsResult && wsResult.user) {
+                            return { success: true, user: wsResult.user };
+                        }
+                    } catch (wsError) {
+                        // Переключаемся на Firebase при ошибке WebSocket
+                    }
+                }
+                
+                // Fallback к стандартной регистрации через Firebase
                 const userCredential = await window.auth.createUserWithEmailAndPassword(email, password);
-                console.log('✅ Успешная регистрация:', userCredential.user.email);
                 return { success: true, user: userCredential.user };
             } catch (error) {
                 console.error("❌ Ошибка регистрации:", error);

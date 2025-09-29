@@ -40,14 +40,14 @@
     <!-- Подключаем скрипты -->
     <script src="js/config.js"></script>
     <script src="js/session.js"></script>
+    <script src="js/firebase-websocket-client.js"></script>
     <script src="js/firebase-config.js"></script>
     <script src="js/auth.js"></script>
     
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
+        document.addEventListener('DOMContentLoaded', async function() {
             // Проверяем существующую сессию
             if (window.SessionManager && window.SessionManager.hasActiveSession()) {
-                console.log('Обнаружена активная сессия, перенаправляем...');
                 const returnUrl = new URLSearchParams(window.location.search).get('returnUrl') || 'index.html';
                 window.location.href = returnUrl;
                 return;
@@ -119,19 +119,37 @@
                 
                 try {
                     const result = await window.authModule.login(email, password);
-                    if (result.success) {
+                    
+                    console.log('🔍 Результат входа:', result);
+                    
+                    if (result.success && result.user) {
                         showMessage('Успешный вход! Перенаправляем...', 'success');
-                        // Проверяем, откуда пришел пользователь
+                        
+                        // Сохраняем пользователя в сессии
+                        if (window.SessionManager) {
+                            await window.SessionManager.saveSession(result.user);
+                        }
+                        
+                        // Обновляем состояние authModule
+                        if (window.authModule) {
+                            window.authModule.currentUser = result.user;
+                        }
+                        
+                        console.log('✅ Сессия сохранена, выполняем перенаправление...');
+                        
+                        // Немедленное перенаправление
                         const returnUrl = new URLSearchParams(window.location.search).get('returnUrl') || 'index.html';
-                        setTimeout(() => {
-                            window.location.href = returnUrl;
-                        }, 1000);
+                        
+                        // Принудительное перенаправление
+                        window.location.replace(returnUrl);
+                        
                     } else {
+                        console.error('❌ Неуспешный вход:', result);
                         showMessage(result.error || 'Ошибка входа', 'error');
                     }
                 } catch (error) {
+                    console.error('❌ Исключение при входе:', error);
                     showMessage('Ошибка при входе: ' + error.message, 'error');
-                    console.error('Login error:', error);
                 }
             }
             

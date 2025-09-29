@@ -1,7 +1,7 @@
 // Инициализация грида
 let grid = null;
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     // Ждем инициализации CONFIG
     const waitForConfig = () => {
         if (typeof window.CONFIG !== 'undefined') {

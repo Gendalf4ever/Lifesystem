@@ -77,26 +77,12 @@ class FirebaseStatus {
     }
     
     monitorFirebaseWS() {
-        // Проверяем статус каждые 2 секунды
-        setInterval(() => {
-            this.updateStatus();
-        }, 2000);
-        
-        // Также обновляем при важных событиях
-        const originalLog = console.log;
-        console.log = (...args) => {
-            const message = args.join(' ');
-            if (message.includes('Firebase WebSocket') || message.includes('Firebase Auth') || message.includes('✅') || message.includes('❌')) {
-                setTimeout(() => this.updateStatus(), 500);
-            }
-            originalLog.apply(console, args);
-        };
+        // НЕ показываем статус автоматически - убираем интервал
+        // Статус будет показываться только при изменениях данных
     }
     
     checkInitialStatus() {
-        setTimeout(() => {
-            this.updateStatus();
-        }, 1000);
+        // НЕ показываем статус автоматически при инициализации
     }
     
     async updateStatus() {
@@ -138,10 +124,10 @@ class FirebaseStatus {
             color = 'linear-gradient(45deg, #2196F3, #1976D2)';
             detailMessage = 'Готов к синхронизации данных';
         } else if (firebaseStatus) {
-            status = 'not_authenticated';
-            message = '🔑 Требуется вход';
-            color = 'linear-gradient(45deg, #9C27B0, #673AB7)';
-            detailMessage = 'Войдите для синхронизации';
+            status = 'ready_no_auth';
+            message = '📱 Локальный режим';
+            color = 'linear-gradient(45deg, #607D8B, #455A64)';
+            detailMessage = 'Данные сохраняются локально';
         } else {
             status = 'offline';
             message = '🔴 Offline режим';
@@ -150,7 +136,21 @@ class FirebaseStatus {
         }
         
         this.syncStatus = status;
-        this.showStatus(message, color, detailMessage);
+        
+        // Используем существующий статус синхронизации вместо popup
+        if (window.updateSyncStatus) {
+            if (status === 'fully_synced') {
+                window.updateSyncStatus('connected');
+            } else if (status === 'partial_sync') {
+                window.updateSyncStatus('connecting');
+            } else if (status === 'ready' || status === 'ready_no_auth') {
+                window.updateSyncStatus('connected');
+            } else {
+                window.updateSyncStatus('offline');
+            }
+        }
+        
+        // НЕ показываем popup - используем только существующий статус
     }
     
     async checkDataSyncStatus() {
@@ -173,15 +173,10 @@ class FirebaseStatus {
             const localTasks = JSON.parse(localStorage.getItem('tasks') || '[]');
             this.dataStats.tasks.total = localTasks.length;
             
-            // Проверяем Firebase задачи
-            if (window.firestoreWS && this.getFirebaseStatus()) {
-                try {
-                    const querySnapshot = await window.firestoreWS.collection("tasks").get();
-                    this.dataStats.tasks.synced = querySnapshot.docs.length;
-                } catch (error) {
-                    console.warn('Ошибка получения задач из Firebase:', error);
-                    this.dataStats.tasks.synced = 0;
-                }
+            // НЕ запрашиваем данные из Firebase для статуса - это вызывает бесконечные запросы
+            // Просто предполагаем, что если пользователь залогинен, то данные синхронизируются
+            if (this.getAuthStatus()) {
+                this.dataStats.tasks.synced = localTasks.length; // Оптимистично считаем что данные синхронизированы
             } else {
                 this.dataStats.tasks.synced = 0;
             }
@@ -197,15 +192,10 @@ class FirebaseStatus {
             const localGoals = JSON.parse(localStorage.getItem('goals') || '[]');
             this.dataStats.goals.total = localGoals.length;
             
-            // Проверяем Firebase цели
-            if (window.firestoreWS && this.getFirebaseStatus()) {
-                try {
-                    const querySnapshot = await window.firestoreWS.collection("goals").get();
-                    this.dataStats.goals.synced = querySnapshot.docs.length;
-                } catch (error) {
-                    console.warn('Ошибка получения целей из Firebase:', error);
-                    this.dataStats.goals.synced = 0;
-                }
+            // НЕ запрашиваем данные из Firebase для статуса - это вызывает бесконечные запросы
+            // Просто предполагаем, что если пользователь залогинен, то данные синхронизируются
+            if (this.getAuthStatus()) {
+                this.dataStats.goals.synced = localGoals.length; // Оптимистично считаем что данные синхронизированы
             } else {
                 this.dataStats.goals.synced = 0;
             }
